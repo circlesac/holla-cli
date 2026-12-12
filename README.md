@@ -136,6 +136,31 @@ holla slack lists update --list F123456789 --row Rec123456 --fields '[{"column_i
 holla slack lists delete --list F123456789 --row Rec123456
 ```
 
+### Later and To-do
+
+Later and To-do share Slack's saved-item store (`saved.*` API) and use the Slack desktop
+app's browser session (macOS), not the OAuth token. Each item has a `todo_state`:
+`saved` (Later), `to_do` (To-do), or `completed`.
+
+```bash
+# List items: --filter saved (default; Later and To-do), todo, completed, archived
+holla slack later list --filter todo --json
+
+# Save a message to Later, or straight to To-do
+holla slack later add --item-id C123 --ts 1700000000.000100
+holla slack later add --item-id C123 --ts 1700000000.000100 --todo
+
+# Convert Later -> To-do, or move a To-do back to Later
+holla slack later update --item-id C123 --ts 1700000000.000100 --todo-state to_do
+holla slack later update --item-id C123 --ts 1700000000.000100 --todo-state saved
+
+# Complete or reopen (reopened items return to To-do)
+holla slack later update --item-id C123 --ts 1700000000.000100 --mark completed
+holla slack later update --item-id C123 --ts 1700000000.000100 --mark uncompleted
+```
+
+`later update` prints the resulting `state` and `todo_state`; confirm them after a write.
+
 ### Raw API Passthrough
 
 For any Slack API method not covered by the commands above:

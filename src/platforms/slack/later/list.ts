@@ -3,6 +3,7 @@ import { getBrowserCredentials } from "../../../lib/credentials.ts";
 import { printOutput, getOutputFormat } from "../../../lib/output.ts";
 import { handleError } from "../../../lib/errors.ts";
 import { commonArgs, cursorPaginationArgs } from "../../../lib/args.ts";
+import { LIST_FILTERS, assertChoice } from "./states.ts";
 
 async function callSavedApi(
   workspace: string,
@@ -30,17 +31,18 @@ async function callSavedApi(
 export { callSavedApi };
 
 export const listCommand = defineCommand({
-  meta: { name: "list", description: "List saved (Later) items" },
+  meta: { name: "list", description: "List Later and To-do items" },
   args: {
     ...commonArgs,
     ...cursorPaginationArgs,
     filter: {
       type: "string",
-      description: "Filter: saved, completed, all (default: saved)",
+      description: `Filter: ${LIST_FILTERS.join(", ")} (default: saved; saved includes To-dos)`,
     },
   },
   async run({ args }) {
     try {
+      const filter = assertChoice("filter", (args.filter as string | undefined) ?? "saved", LIST_FILTERS);
       const { browserToken, browserCookie, workspace } = await getBrowserCredentials(args.workspace);
 
       type SavedItem = {
@@ -48,6 +50,7 @@ export const listCommand = defineCommand({
         item_type: string;
         ts: string;
         state: string;
+        todo_state?: string;
         date_created: number;
         date_due?: number;
         date_snoozed_until?: number;
@@ -64,7 +67,7 @@ export const listCommand = defineCommand({
 
       do {
         const params: Record<string, string> = {
-          filter: (args.filter as string) ?? "saved",
+          filter,
           limit: String(limitNum),
         };
         if (cursor) params.cursor = cursor;
@@ -83,6 +86,7 @@ export const listCommand = defineCommand({
         type: item.item_type,
         ts: item.ts,
         state: item.state,
+        todo_state: item.todo_state ?? "",
         date_created: new Date(item.date_created * 1000).toISOString(),
         date_due: item.date_due ? new Date(item.date_due * 1000).toISOString() : "",
         date_snoozed_until: item.date_snoozed_until ? new Date(item.date_snoozed_until * 1000).toISOString() : "",
@@ -93,6 +97,7 @@ export const listCommand = defineCommand({
         { key: "type", label: "Type" },
         { key: "ts", label: "Timestamp" },
         { key: "state", label: "State" },
+        { key: "todo_state", label: "To-do State" },
         { key: "date_created", label: "Saved At" },
         { key: "date_due", label: "Due" },
         { key: "date_snoozed_until", label: "Snoozed Until" },
