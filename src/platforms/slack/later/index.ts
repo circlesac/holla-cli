@@ -5,7 +5,7 @@ import { addCommand } from "./add.ts";
 import { updateCommand } from "./update.ts";
 
 export const laterCommand = defineCommand({
-  meta: { name: "later", description: "Manage Slack Later (saved items) via browser session" },
+  meta: { name: "later", description: "Manage Slack Later and To-do (saved items) via browser session" },
   subCommands: {
     list: listCommand,
     remove: removeCommand,

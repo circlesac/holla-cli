@@ -7,6 +7,7 @@ Use holla to interact with Slack as yourself using a user token. All commands re
 - Prerequisites and authentication
 - Sending, mentioning, reading, and searching messages
 - Slack Lists
+- Later and To-do
 - Canvases, channels, and other commands
 - Output and name resolution
 - Required post-action verification
@@ -200,6 +201,31 @@ holla slack lists update --list F123456789 --row Rec123456 --fields '[{"column_i
 # Delete one row (Slack has no whole-List delete API)
 holla slack lists delete --list F123456789 --row Rec123456 -w <ws>
 ```
+
+## Later and To-do
+
+Later and To-do share Slack's saved-item store (`saved.*` API) and use the Slack desktop
+app's browser session (macOS), not the OAuth token. Each item has a `todo_state`:
+`saved` (Later), `to_do` (To-do), or `completed`.
+
+```bash
+# List items: --filter saved (default; Later and To-do), todo, completed, archived
+holla slack later list --filter todo -w <ws> --json
+
+# Save a message to Later, or straight to To-do
+holla slack later add --item-id C123 --ts 1700000000.000100 -w <ws>
+holla slack later add --item-id C123 --ts 1700000000.000100 --todo -w <ws>
+
+# Convert Later -> To-do, or move a To-do back to Later
+holla slack later update --item-id C123 --ts 1700000000.000100 --todo-state to_do -w <ws>
+holla slack later update --item-id C123 --ts 1700000000.000100 --todo-state saved -w <ws>
+
+# Complete or reopen (reopened items return to To-do)
+holla slack later update --item-id C123 --ts 1700000000.000100 --mark completed -w <ws>
+holla slack later update --item-id C123 --ts 1700000000.000100 --mark uncompleted -w <ws>
+```
+
+`later update` prints the resulting `state` and `todo_state`; confirm them after a write.
 
 ## Channels
 
