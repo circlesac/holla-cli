@@ -136,6 +136,34 @@ holla slack lists update --list F123456789 --row Rec123456 --fields '[{"column_i
 holla slack lists delete --list F123456789 --row Rec123456
 ```
 
+### Later and To-do
+
+Slack keeps Later and To-do in one saved-item store (`saved.*` API) and moved existing Later
+items into To-do. Each item has a `todo_state`: `saved` (Later), `to_do` (To-do), or
+`completed`. These commands use the Slack desktop app's browser session (macOS), not the
+OAuth token. Messages are identified by `--item-id <channel ID> --ts <message ts>`.
+
+```bash
+# To-do
+holla slack todo list --json                 # --completed for completed To-dos
+holla slack todo add --item-id C123 --ts 1700000000.000100   # also moves it out of Later
+holla slack todo complete --item-id C123 --ts 1700000000.000100
+holla slack todo reopen --item-id C123 --ts 1700000000.000100
+holla slack todo update --item-id C123 --ts 1700000000.000100 --date-due tomorrow
+holla slack todo move-to-later --item-id C123 --ts 1700000000.000100
+holla slack todo remove --item-id C123 --ts 1700000000.000100
+
+# Later
+holla slack later list --json                # Later tab; --filter for raw saved.list filters
+holla slack later add --item-id C123 --ts 1700000000.000100  # also moves it out of To-do
+holla slack later move-to-todo --item-id C123 --ts 1700000000.000100
+holla slack later move-to-todo --all         # every Later item, like Slack's "Move to To-dos"
+holla slack later remove --item-id C123 --ts 1700000000.000100
+```
+
+`todo move-to-later --all` moves every To-do back to Later. Write commands print the resulting
+`state` and `todo_state`; confirm them after a write.
+
 ### Raw API Passthrough
 
 For any Slack API method not covered by the commands above:

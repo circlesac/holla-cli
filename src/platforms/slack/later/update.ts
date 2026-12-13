@@ -1,8 +1,7 @@
 import { defineCommand } from "citty";
-import { getBrowserCredentials } from "../../../lib/credentials.ts";
 import { handleError } from "../../../lib/errors.ts";
 import { commonArgs } from "../../../lib/args.ts";
-import { callSavedApi } from "./list.ts";
+import { MARKS, TODO_STATES, assertChoice, describeSavedItem, savedCall } from "./saved.ts";
 
 /**
  * Parse a human-readable time expression into a Unix timestamp.
@@ -58,7 +57,7 @@ export function parseTimeExpression(input: string): string {
 }
 
 export const updateCommand = defineCommand({
-  meta: { name: "update", description: "Update a Later item (due date, snooze, mark complete)" },
+  meta: { name: "update", description: "Update a saved item (due date, snooze, todo_state, mark complete)" },
   args: {
     ...commonArgs,
     "item-id": {
@@ -79,19 +78,26 @@ export const updateCommand = defineCommand({
       type: "string",
       description: "Snooze (e.g. 30m, 1h, 3h, tomorrow, monday, or Unix timestamp; 0 to clear)",
     },
+    "todo-state": {
+      type: "string",
+      description: `Move between lists: ${TODO_STATES.join(", ")} (to_do converts Later to To-do; saved moves back to Later)`,
+    },
     mark: {
       type: "string",
-      description: "Mark as: completed or uncompleted",
+      description: `Mark as: ${MARKS.join(" or ")}`,
     },
   },
   async run({ args }) {
     try {
-      if (!args["date-due"] && !args.snooze && !args.mark) {
-        console.error("At least one of --date-due, --snooze, or --mark is required");
+      if (!args["date-due"] && !args.snooze && !args.mark && !args["todo-state"]) {
+        console.error("At least one of --date-due, --snooze, --todo-state, or --mark is required");
         process.exit(1);
       }
-
-      const { browserToken, browserCookie, workspace } = await getBrowserCredentials(args.workspace);
+      const todoState = args["todo-state"] ? assertChoice("todo-state", args["todo-state"], TODO_STATES) : undefined;
+      const mark = args.mark ? assertChoice("mark", args.mark, MARKS) : undefined;
+      if (mark === "completed" && todoState) {
+        throw new Error("--todo-state cannot be combined with --mark completed");
+      }
 
       const params: Record<string, string> = {
         item_type: "message",
@@ -101,14 +107,15 @@ export const updateCommand = defineCommand({
 
       if (args["date-due"]) params.date_due = parseTimeExpression(args["date-due"]);
       if (args.snooze) params.date_snoozed_until = parseTimeExpression(args.snooze);
-      if (args.mark) {
-        params.mark = args.mark;
-        params.todo_state = args.mark;
-      }
+      // Completing requires both mark and todo_state=completed; "uncompleted" is not a valid
+      // todo_state, so --mark uncompleted sends mark only (Slack restores the item to To-do).
+      if (mark) params.mark = mark;
+      if (mark === "completed") params.todo_state = "completed";
+      if (todoState) params.todo_state = todoState;
 
-      await callSavedApi(workspace, "saved.update", browserToken, browserCookie, params);
+      const result = await savedCall(args.workspace, "saved.update", params);
 
-      console.log(`\x1b[32m✓\x1b[0m Updated Later item`);
+      console.log(`\x1b[32m✓\x1b[0m Updated saved item${describeSavedItem(result)}`);
     } catch (error) {
       handleError(error);
     }

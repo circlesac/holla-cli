@@ -199,6 +199,38 @@ describe("later list", () => {
 		)
 	})
 
+	it("defaults to the Later tab filter (saved_with_archived)", async () => {
+		mockFetchResponse({ ok: true, saved_items: [] })
+		await run()
+		expect(new URLSearchParams(mockFetch.mock.calls[0][1].body).get("filter")).toBe("saved_with_archived")
+	})
+
+	it("includes todo_state and passes --filter todo", async () => {
+		mockFetchResponse({
+			ok: true,
+			saved_items: [
+				{ item_id: "C003", item_type: "message", ts: "333.444", state: "in_progress", todo_state: "to_do", date_created: 1700000000 },
+			],
+		})
+
+		await run({ filter: "todo" })
+
+		expect(new URLSearchParams(mockFetch.mock.calls[0][1].body).get("filter")).toBe("todo")
+		expect(mockPrintOutput).toHaveBeenCalledWith(
+			[expect.objectContaining({ todo_state: "to_do" })],
+			expect.anything(),
+			expect.arrayContaining([expect.objectContaining({ key: "todo_state" })]),
+		)
+	})
+
+	it("rejects an unsupported --filter without calling Slack", async () => {
+		const mockExit = vi.spyOn(process, "exit").mockImplementation(() => { throw new Error("exit") })
+		await expect(run({ filter: "all" })).rejects.toThrow("exit")
+		expect(console.error).toHaveBeenCalledWith(expect.stringContaining("--filter must be one of"))
+		expect(mockFetch).not.toHaveBeenCalled()
+		mockExit.mockRestore()
+	})
+
 	it("rejects --limit exceeding 50", async () => {
 		const mockExit = vi.spyOn(process, "exit").mockImplementation(() => { throw new Error("exit") })
 		await expect(run({ limit: "51" })).rejects.toThrow("exit")
@@ -238,23 +270,30 @@ describe("later add", () => {
 		await (addCommand as any).run({ args: { workspace: "test-ws", ...args } })
 	}
 
-	it("calls saved.add with item_type, item_id, ts", async () => {
-		mockFetchResponse({ ok: true })
+	it("calls saved.add with item_type, item_id, ts and no todo_state", async () => {
+		mockFetchResponse({ ok: true, item: { state: "in_progress", todo_state: "saved" } })
 
 		await run({ "item-id": "C001", ts: "111.222" })
 
-		const body = mockFetch.mock.calls[0][1].body
-		const params = new URLSearchParams(body)
+		expect(mockFetch).toHaveBeenCalledTimes(1)
+		const params = new URLSearchParams(mockFetch.mock.calls[0][1].body)
+		expect(mockFetch.mock.calls[0][0]).toContain("saved.add")
 		expect(params.get("item_type")).toBe("message")
 		expect(params.get("item_id")).toBe("C001")
 		expect(params.get("ts")).toBe("111.222")
-		expect(mockFetch.mock.calls[0][0]).toContain("saved.add")
+		expect(params.has("todo_state")).toBe(false)
+		expect(console.log).toHaveBeenCalledWith(expect.stringContaining("Saved to Later"))
 	})
 
-	it("prints success message", async () => {
-		mockFetchResponse({ ok: true })
+	it("moves an already-saved To-do back to Later (saved.add leaves todo_state unchanged)", async () => {
+		mockFetchResponse({ ok: true, item: { state: "in_progress", todo_state: "to_do" } })
+		mockFetchResponse({ ok: true, item: { state: "in_progress", todo_state: "saved" } })
+
 		await run({ "item-id": "C001", ts: "111.222" })
-		expect(console.log).toHaveBeenCalledWith(expect.stringContaining("Added to Later"))
+
+		expect(mockFetch.mock.calls[1][0]).toContain("saved.update")
+		expect(new URLSearchParams(mockFetch.mock.calls[1][1].body).get("todo_state")).toBe("saved")
+		expect(console.log).toHaveBeenCalledWith(expect.stringContaining("todo_state: saved"))
 	})
 })
 
@@ -282,7 +321,7 @@ describe("later remove", () => {
 	it("prints success message", async () => {
 		mockFetchResponse({ ok: true })
 		await run({ "item-id": "C001", ts: "111.222" })
-		expect(console.log).toHaveBeenCalledWith(expect.stringContaining("Removed from Later"))
+		expect(console.log).toHaveBeenCalledWith(expect.stringContaining("Removed saved item"))
 	})
 })
 
@@ -320,7 +359,7 @@ describe("later update", () => {
 	it("prints success message", async () => {
 		mockFetchResponse({ ok: true })
 		await run({ "item-id": "C001", ts: "111.222", "date-due": "tomorrow" })
-		expect(console.log).toHaveBeenCalledWith(expect.stringContaining("Updated Later item"))
+		expect(console.log).toHaveBeenCalledWith(expect.stringContaining("Updated saved item"))
 	})
 
 	it("sends mark and todo_state when --mark completed provided", async () => {
@@ -334,7 +373,7 @@ describe("later update", () => {
 		expect(params.get("todo_state")).toBe("completed")
 	})
 
-	it("sends mark and todo_state when --mark uncompleted provided", async () => {
+	it("sends mark only when --mark uncompleted provided (uncompleted is not a valid todo_state)", async () => {
 		mockFetchResponse({ ok: true })
 
 		await run({ "item-id": "C001", ts: "111.222", mark: "uncompleted" })
@@ -342,6 +381,37 @@ describe("later update", () => {
 		const body = mockFetch.mock.calls[0][1].body
 		const params = new URLSearchParams(body)
 		expect(params.get("mark")).toBe("uncompleted")
-		expect(params.get("todo_state")).toBe("uncompleted")
+		expect(params.has("todo_state")).toBe(false)
+	})
+
+	it("converts a Later item to To-do with --todo-state to_do", async () => {
+		mockFetchResponse({ ok: true, item: { state: "in_progress", todo_state: "to_do" } })
+
+		await run({ "item-id": "C001", ts: "111.222", "todo-state": "to_do" })
+
+		const params = new URLSearchParams(mockFetch.mock.calls[0][1].body)
+		expect(mockFetch.mock.calls[0][0]).toContain("saved.update")
+		expect(params.get("todo_state")).toBe("to_do")
+		expect(params.has("mark")).toBe(false)
+		expect(console.log).toHaveBeenCalledWith(expect.stringContaining("todo_state: to_do"))
+	})
+
+	it("moves a To-do back to Later with --todo-state saved", async () => {
+		mockFetchResponse({ ok: true })
+		await run({ "item-id": "C001", ts: "111.222", "todo-state": "saved" })
+		expect(new URLSearchParams(mockFetch.mock.calls[0][1].body).get("todo_state")).toBe("saved")
+	})
+
+	it.each([
+		[{ "todo-state": "completed" }, "--todo-state must be one of"],
+		[{ "todo-state": "todo" }, "--todo-state must be one of"],
+		[{ mark: "done" }, "--mark must be one of"],
+		[{ mark: "completed", "todo-state": "to_do" }, "cannot be combined"],
+	])("rejects %o without calling Slack", async (extra, message) => {
+		const mockExit = vi.spyOn(process, "exit").mockImplementation(() => { throw new Error("exit") })
+		await expect(run({ "item-id": "C001", ts: "111.222", ...extra })).rejects.toThrow("exit")
+		expect(console.error).toHaveBeenCalledWith(expect.stringContaining(message))
+		expect(mockFetch).not.toHaveBeenCalled()
+		mockExit.mockRestore()
 	})
 })

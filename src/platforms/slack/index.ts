@@ -17,6 +17,7 @@ import { teamCommand } from "./team/index.ts";
 import { canvasesCommand } from "./canvases/index.ts";
 import { listsCommand } from "./lists/index.ts";
 import { laterCommand } from "./later/index.ts";
+import { todoCommand } from "./todo/index.ts";
 import { apiCommand } from "./api.ts";
 import { versionCommand } from "./version.ts";
 
@@ -41,6 +42,7 @@ export const slackCommand = defineCommand({
     canvases: canvasesCommand,
     lists: listsCommand,
     later: laterCommand,
+    todo: todoCommand,
     api: apiCommand,
     version: versionCommand,
   },
