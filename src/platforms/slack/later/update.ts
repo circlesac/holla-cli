@@ -1,9 +1,7 @@
 import { defineCommand } from "citty";
-import { getBrowserCredentials } from "../../../lib/credentials.ts";
 import { handleError } from "../../../lib/errors.ts";
 import { commonArgs } from "../../../lib/args.ts";
-import { callSavedApi } from "./list.ts";
-import { MARKS, TODO_STATES, assertChoice, describeSavedItem } from "./states.ts";
+import { MARKS, TODO_STATES, assertChoice, describeSavedItem, savedCall } from "./saved.ts";
 
 /**
  * Parse a human-readable time expression into a Unix timestamp.
@@ -59,7 +57,7 @@ export function parseTimeExpression(input: string): string {
 }
 
 export const updateCommand = defineCommand({
-  meta: { name: "update", description: "Update a Later/To-do item (convert, due date, snooze, mark complete)" },
+  meta: { name: "update", description: "Update a saved item (due date, snooze, todo_state, mark complete)" },
   args: {
     ...commonArgs,
     "item-id": {
@@ -101,8 +99,6 @@ export const updateCommand = defineCommand({
         throw new Error("--todo-state cannot be combined with --mark completed");
       }
 
-      const { browserToken, browserCookie, workspace } = await getBrowserCredentials(args.workspace);
-
       const params: Record<string, string> = {
         item_type: "message",
         item_id: args["item-id"],
@@ -117,9 +113,9 @@ export const updateCommand = defineCommand({
       if (mark === "completed") params.todo_state = "completed";
       if (todoState) params.todo_state = todoState;
 
-      const result = await callSavedApi(workspace, "saved.update", browserToken, browserCookie, params);
+      const result = await savedCall(args.workspace, "saved.update", params);
 
-      console.log(`\x1b[32m✓\x1b[0m Updated Later item${describeSavedItem(result)}`);
+      console.log(`\x1b[32m✓\x1b[0m Updated saved item${describeSavedItem(result)}`);
     } catch (error) {
       handleError(error);
     }
