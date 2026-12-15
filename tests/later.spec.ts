@@ -323,6 +323,28 @@ describe("later remove", () => {
 		await run({ "item-id": "C001", ts: "111.222" })
 		expect(console.log).toHaveBeenCalledWith(expect.stringContaining("Removed saved item"))
 	})
+
+	it("removes a non-message item by item ID and type without ts", async () => {
+		mockFetchResponse({ ok: true })
+
+		await run({ "item-id": "Sa0001", type: "reminder" })
+
+		const params = new URLSearchParams(mockFetch.mock.calls[0][1].body)
+		expect(params.get("item_type")).toBe("reminder")
+		expect(params.get("item_id")).toBe("Sa0001")
+		expect(params.has("ts")).toBe(false)
+	})
+
+	it.each([
+		[{ "item-id": "C001" }, "--ts"],
+		[{ "item-id": "Sa0001", type: "reminder", ts: "111.222" }, "--ts applies only"],
+	])("rejects %o without calling Slack", async (args, message) => {
+		const mockExit = vi.spyOn(process, "exit").mockImplementation(() => { throw new Error("exit") })
+		await expect(run(args)).rejects.toThrow("exit")
+		expect(console.error).toHaveBeenCalledWith(expect.stringContaining(message))
+		expect(mockFetch).not.toHaveBeenCalled()
+		mockExit.mockRestore()
+	})
 })
 
 // ── later update ────────────────────────────────────────────

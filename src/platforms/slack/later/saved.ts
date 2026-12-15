@@ -35,6 +35,21 @@ export function requireMessage(args: { "item-id"?: string; ts?: string }): Recor
   return { item_type: "message", item_id: args["item-id"], ts: args.ts };
 }
 
+/** Item args for remove: messages need --ts; other saved items (e.g. reminders) use only their item ID. */
+export const removeItemArgs = {
+  "item-id": { type: "string" as const, description: "Channel ID of the saved message, or the item ID of a non-message item", required: true as const },
+  ts: { type: "string" as const, description: "Message timestamp (required for --type message)" },
+  type: { type: "string" as const, description: "Saved item type from `list` (message, reminder, ...)", default: "message" },
+};
+
+export function requireItem(args: { "item-id"?: string; ts?: string; type?: string }): Record<string, string> {
+  const type = args.type || "message";
+  if (type === "message") return requireMessage(args);
+  if (!args["item-id"]) throw new Error("--item-id is required");
+  if (args.ts) throw new Error(`--ts applies only to --type message (got --type ${type})`);
+  return { item_type: type, item_id: args["item-id"] };
+}
+
 export function describeSavedItem(result: Record<string, unknown>): string {
   const item = result.item as { state?: string; todo_state?: string } | undefined;
   if (!item) return "";
