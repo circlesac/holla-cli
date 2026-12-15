@@ -159,6 +159,7 @@ holla slack later add --item-id C123 --ts 1700000000.000100  # also moves it out
 holla slack later move-to-todo --item-id C123 --ts 1700000000.000100
 holla slack later move-to-todo --all         # every Later item, like Slack's "Move to To-dos"
 holla slack later remove --item-id C123 --ts 1700000000.000100
+holla slack later remove --item-id Sa0123 --type reminder # non-message item; type from `list`
 ```
 
 `todo move-to-later --all` moves every To-do back to Later. Write commands print the resulting
